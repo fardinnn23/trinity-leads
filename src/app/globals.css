@@ -2,6 +2,6 @@
 @tailwind components;
 @tailwind utilities;
 
-body { background-color: #f4f6fa; color: #0f1d3a; }
+body { background-color: #f4f6fa; color: #0f1d3a; font-family: Inter, ui-sans-serif, system-ui, sans-serif; }
 .wa-btn { background-color: #16a34a; color: #ffffff; }
 .wa-btn:hover { background-color: #15803d; }

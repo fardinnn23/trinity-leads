@@ -1,44 +1,40 @@
-# Trinity Leads — Live Setup Guide (GitHub + Supabase + Vercel)
+# Trinity Leads
 
-**Important:** GitHub Pages alone cannot hide API keys or call Google Places safely. Pushing this repo to a **private GitHub repo** and deploying it on **Vercel (free tier)** keeps your `GOOGLE_PLACES_API_KEY` and Supabase keys 100% hidden on the server.
+Trinity Leads is configured as a static GitHub Pages demo at
+`https://fardinnn23.github.io/trinity-leads/`.
 
-## 1. Set up Supabase (Database)
-1. Go to [supabase.com](https://supabase.com) and create a free project.
-2. Open **SQL Editor → New Query**, paste the contents of `supabase_schema.sql`, and click **Run**.
-3. Go to **Project Settings → API** and copy:
-   - `Project URL` → `NEXT_PUBLIC_SUPABASE_URL`
-   - `service_role` secret key → `SUPABASE_SERVICE_ROLE_KEY`
+## Publish on GitHub Pages
 
-## 2. Enable Google Places API (New)
-1. In Google Cloud Console, enable **Places API (New)** on your project with billing active.
-2. Restrict your API key to **Places API (New)** and set a daily quota limit.
-3. Because your key was shared in chat earlier, consider rotating it before going live.
+1. In the repository, open **Settings → Pages**.
+2. Set **Build and deployment → Source** to **GitHub Actions**.
+3. Push changes to `main`, or run **Deploy static site to GitHub Pages** from the **Actions** tab.
+4. Open the Pages URL after the workflow finishes successfully.
 
-## 3. Push to a Private GitHub Repository
+The workflow builds the Next.js app as static files and publishes the `out/`
+directory. The app is configured for the `/trinity-leads` project-site path.
+
+## Demo limitations
+
+GitHub Pages only hosts static files; it cannot run this app's server APIs.
+This Pages version therefore opens Google Maps for searches and lets you add
+leads manually. Leads, the do-not-contact list, templates, and outreach counts
+are stored in the current browser's local storage. They are not encrypted,
+shared between devices, or backed up. The static demo has no login, cloud
+database, or live Google Places API integration. Do not enter confidential
+customer data.
+
+API keys and passcodes must never be embedded in a static site: visitors can
+read any values shipped to the browser. The Maps key in a local `.env.local`
+file is not used or published by this Pages deployment.
+
+## Local development
+
+Install Node.js 20 or newer, then run:
+
 ```bash
-git init
-git add .
-git commit -m "Initial Trinity Leads app"
-git branch -M main
-git remote add origin https://github.com/YOUR_USERNAME/trinity-leads.git
-git push -u origin main
-```
-*(`.env.local` is already ignored by `.gitignore` so secrets never get uploaded.)*
-
-## 4. Deploy on Vercel (2 Minutes)
-1. Go to [vercel.com](https://vercel.com), sign in with GitHub, and click **Add New → Project**.
-2. Select your private `trinity-leads` repo.
-3. Under **Environment Variables**, add:
-   - `GOOGLE_PLACES_API_KEY`
-   - `NEXT_PUBLIC_SUPABASE_URL`
-   - `SUPABASE_SERVICE_ROLE_KEY`
-   - `APP_PASSCODE` (choose your login password)
-   - `GEMINI_API_KEY` (optional — enables AI summaries & uniform guesses)
-4. Click **Deploy**. Open your live URL on your phone or desktop!
-
-## Local Testing (Optional)
-```bash
-cp .env.example .env.local   # fill in your keys
-npm install
+npm ci
 npm run dev
 ```
+
+Open [http://localhost:3000](http://localhost:3000). A production static build
+can be generated with `npm run build`; its files are written to `out/`.

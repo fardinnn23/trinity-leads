@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import {
   Search, LayoutDashboard, Kanban, MessageSquareText, Users, Landmark, Settings,
-  Globe, MapPin, MessageCircle, Star, Phone, Download, Ban, X, Plus, Loader2, LogOut,
+  Globe, MapPin, MessageCircle, Star, Phone, Download, Ban, X, Plus,
 } from 'lucide-react';
 import {
   BM_KEYWORDS, DAILY_WA_LIMIT, DEFAULT_TEMPLATES, MALAYSIA_STATES, SEGMENTS, STAGES,
@@ -34,20 +34,19 @@ const EVENTS = [
 ];
 
 export default function TrinityLeadsApp() {
-  const [authed, setAuthed] = useState(false);
-  const [passcode, setPasscode] = useState('');
-  const [authError, setAuthError] = useState('');
   const [page, setPage] = useState<PageId>('find');
   const [toast, setToast] = useState('');
+  const [storageReady, setStorageReady] = useState(false);
 
   // Search state
   const [scope, setScope] = useState<'ALL' | 'STATE'>('ALL');
   const [selectedState, setSelectedState] = useState('Selangor');
   const [segment, setSegment] = useState<string>(SEGMENTS[0]);
   const [keyword, setKeyword] = useState('');
-  const [searching, setSearching] = useState(false);
   const [searchResults, setSearchResults] = useState<any[]>([]);
   const [searchMeta, setSearchMeta] = useState<{ query?: string; cached?: boolean; error?: string }>({});
+  const [newLeadName, setNewLeadName] = useState('');
+  const [newLeadPhone, setNewLeadPhone] = useState('');
 
   // CRM state
   const [leads, setLeads] = useState<any[]>([]);
@@ -69,100 +68,103 @@ export default function TrinityLeadsApp() {
     setTimeout(() => setToast(''), 3200);
   }
 
-  async function loadAllData() {
-    const [lRes, oRes, dRes, tRes] = await Promise.all([
-      fetch('/api/leads'), fetch('/api/outreach'), fetch('/api/dnc'), fetch('/api/templates'),
-    ]);
-    if (lRes.status === 401) { setAuthed(false); return; }
-    setAuthed(true);
-    const lJson = await lRes.json().catch(() => ({ leads: [] }));
-    const oJson = await oRes.json().catch(() => ({ today: 0, week: 0 }));
-    const dJson = await dRes.json().catch(() => ({ list: [] }));
-    const tJson = await tRes.json().catch(() => ({ templates: DEFAULT_TEMPLATES }));
-    setLeads(lJson.leads || []);
-    setWaStats({ today: oJson.today || 0, week: oJson.week || 0 });
-    setDncList(dJson.list || []);
-    setTemplates(tJson.templates || DEFAULT_TEMPLATES);
-  }
-
-  useEffect(() => { loadAllData(); }, []);
-
-  async function handleLogin(e: React.FormEvent) {
-    e.preventDefault();
-    setAuthError('');
-    const res = await fetch('/api/auth', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ passcode }),
-    });
-    if (!res.ok) { setAuthError('Incorrect passcode'); return; }
-    await loadAllData();
-  }
-
-  async function handleLogout() {
-    await fetch('/api/auth', { method: 'DELETE' });
-    setAuthed(false);
-    setPasscode('');
-  }
-
-  async function runLiveSearch() {
-    setSearching(true);
-    setSearchMeta({});
+  useEffect(() => {
     try {
-      const res = await fetch('/api/search', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ scope, state: selectedState, segment, keyword }),
-      });
-      const json = await res.json();
-      if (!res.ok) {
-        setSearchMeta({ error: json.error || 'Search failed' });
-        setSearchResults([]);
-      } else {
-        setSearchResults(json.results || []);
-        setSearchMeta({ query: json.query, cached: json.cached });
-        notify(json.cached ? 'Loaded from Supabase cache (0 API cost)' : `Found ${json.results?.length || 0} live businesses`);
-      }
+      setLeads(JSON.parse(localStorage.getItem('trinity-leads') || '[]'));
+      setDncList(JSON.parse(localStorage.getItem('trinity-dnc') || '[]'));
+      setWaStats(JSON.parse(localStorage.getItem('trinity-wa-stats') || '{"today":0,"week":0}'));
+      setTemplates(JSON.parse(localStorage.getItem('trinity-templates') || 'null') || DEFAULT_TEMPLATES);
     } catch {
-      setSearchMeta({ error: 'Network error calling search API.' });
+      notify('Could not load saved browser data. Your browser storage may be unavailable.');
     } finally {
-      setSearching(false);
+      setStorageReady(true);
     }
+  }, []);
+
+  useEffect(() => {
+    if (!storageReady) return;
+    try {
+      localStorage.setItem('trinity-leads', JSON.stringify(leads));
+      localStorage.setItem('trinity-dnc', JSON.stringify(dncList));
+      localStorage.setItem('trinity-wa-stats', JSON.stringify(waStats));
+      localStorage.setItem('trinity-templates', JSON.stringify(templates));
+    } catch {
+      notify('Could not save browser data. Check your browser storage settings.');
+    }
+  }, [storageReady, leads, dncList, waStats, templates]);
+
+  function runLiveSearch() {
+    const locationText = scope === 'ALL' ? 'Malaysia' : `${selectedState}, Malaysia`;
+    const term = [keyword, segment === 'ALL' ? 'uniform company OR corporate office' : segment]
+      .filter(Boolean)
+      .join(' ');
+    const query = `${term} in ${locationText}`;
+    setSearchMeta({ query });
+    setSearchResults([]);
+    window.open(`https://www.google.com/maps/search/${encodeURIComponent(query)}`, '_blank', 'noopener,noreferrer');
+    notify('Opened Google Maps. Add any leads you find manually below.');
   }
 
-  async function saveLead(lead: any) {
-    const res = await fetch('/api/leads', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(lead),
-    });
-    const json = await res.json();
-    if (!res.ok) { notify(json.error || 'Could not save lead'); return; }
-    setLeads((prev) => [json.lead, ...prev]);
+  function saveLead(lead: any) {
+    const phone = lead.phone || newLeadPhone;
+    const normalizedPhone = normalizeMalaysianPhone(phone);
+    if (leads.some((saved) =>
+      (lead.place_id && saved.place_id === lead.place_id) ||
+      (normalizedPhone && saved.normalized_phone === normalizedPhone) ||
+      saved.name?.toLowerCase() === lead.name?.toLowerCase()
+    )) {
+      notify('This lead is already in My Leads.');
+      return;
+    }
+    const savedLead = {
+      ...lead,
+      id: lead.id || crypto.randomUUID(),
+      phone,
+      normalized_phone: normalizedPhone,
+      state: lead.state || selectedState,
+      segment: lead.segment || (segment === 'ALL' ? 'Corporate Offices' : segment),
+      stage: lead.stage || 'New',
+      score: lead.score ?? 0,
+      source: lead.source || 'Added manually',
+    };
+    setLeads((prev) => [savedLead, ...prev]);
     notify('Saved to My Leads!');
   }
 
-  async function updateStage(id: string, stage: string) {
-    const res = await fetch('/api/leads', {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ id, stage }),
+  function addManualLead(e: React.FormEvent) {
+    e.preventDefault();
+    const name = newLeadName.trim();
+    if (!name) return;
+    saveLead({
+      name,
+      phone: newLeadPhone.trim(),
+      state: selectedState,
+      segment: segment === 'ALL' ? 'Corporate Offices' : segment,
+      address: '',
     });
-    if (res.ok) {
-      setLeads((prev) => prev.map((l) => (l.id === id ? { ...l, stage } : l)));
-      notify(`Moved to ${stage}`);
-    }
+    setNewLeadName('');
+    setNewLeadPhone('');
   }
 
-  async function addToDnc(lead: any) {
-    await fetch('/api/dnc', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ name: lead.name, phone: lead.phone, reason: 'Opted out' }),
-    });
-    if (lead.id) await fetch('/api/leads', { method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: lead.id }) });
-    await loadAllData();
+  function updateStage(id: string, stage: string) {
+    setLeads((prev) => prev.map((lead) => (lead.id === id ? { ...lead, stage } : lead)));
+    notify(`Moved to ${stage}`);
+  }
+
+  function addToDnc(lead: any) {
+    setDncList((prev) => [{
+      id: crypto.randomUUID(),
+      name: lead.name,
+      phone: lead.phone || '',
+      normalized_phone: lead.normalized_phone || normalizeMalaysianPhone(lead.phone),
+      reason: 'Opted out',
+    }, ...prev]);
+    setLeads((prev) => prev.filter((saved) => saved.id !== lead.id));
     notify('Added to Do Not Contact list');
+  }
+
+  function restoreFromDnc(id: string) {
+    setDncList((prev) => prev.filter((entry) => entry.id !== id));
   }
 
   function openWa(lead: any) {
@@ -205,33 +207,6 @@ export default function TrinityLeadsApp() {
     URL.revokeObjectURL(url);
   }
 
-  if (!authed) {
-    return (
-      <div className="min-h-screen bg-navy-950 flex items-center justify-center p-4">
-        <form onSubmit={handleLogin} className="w-full max-w-sm bg-white rounded-2xl p-7 shadow-2xl space-y-4">
-          <div className="flex items-center gap-3">
-            <div className="w-11 h-11 rounded-xl bg-navy-900 text-gold-400 font-extrabold text-lg flex items-center justify-center">T</div>
-            <div>
-              <h1 className="font-extrabold text-lg text-navy-900">Trinity Leads</h1>
-              <p className="text-xs text-slate-500">Live B2B Uniform CRM</p>
-            </div>
-          </div>
-          <input
-            type="password"
-            value={passcode}
-            onChange={(e) => setPasscode(e.target.value)}
-            placeholder="Enter passcode"
-            className="w-full rounded-xl border border-slate-300 px-3.5 py-3 text-sm"
-          />
-          {authError && <p className="text-xs text-red-600 font-semibold">{authError}</p>}
-          <button type="submit" className="w-full py-3 rounded-xl bg-navy-900 hover:bg-navy-800 text-gold-400 font-bold text-sm">
-            Sign In
-          </button>
-        </form>
-      </div>
-    );
-  }
-
   const dncPhones = new Set(dncList.map((d) => d.normalized_phone).filter(Boolean));
   const visibleResults = searchResults.filter((r) => !dncPhones.has(r.normalized_phone));
   const wonValue = leads.filter((l) => l.stage === 'Won').reduce((s, l) => s + (Number(l.order_value) || 0), 0);
@@ -246,7 +221,7 @@ export default function TrinityLeadsApp() {
           <div className="w-9 h-9 rounded-xl bg-navy-800 border border-gold-500/60 text-gold-400 font-extrabold flex items-center justify-center">T</div>
           <div>
             <div className="font-extrabold text-sm">Trinity Leads</div>
-            <div className="text-[10px] text-gold-400">Live Mode</div>
+            <div className="text-[10px] text-gold-400">Browser Demo</div>
           </div>
         </div>
         <nav className="flex-1 py-4 space-y-1">
@@ -267,7 +242,7 @@ export default function TrinityLeadsApp() {
         </nav>
         <div className="pt-3 border-t border-navy-800 space-y-2">
           <div className="text-xs flex justify-between"><span className="text-slate-400">WA Today</span><span className="font-bold text-gold-400">{waStats.today}/{DAILY_WA_LIMIT}</span></div>
-          <button onClick={handleLogout} className="w-full flex items-center justify-center gap-1.5 py-2 rounded-lg bg-navy-800 text-xs text-slate-300 hover:text-white"><LogOut className="w-3.5 h-3.5" /> Lock</button>
+          <div className="text-[10px] text-slate-500">Data saved in this browser</div>
         </div>
       </aside>
 
@@ -281,6 +256,9 @@ export default function TrinityLeadsApp() {
         </header>
 
         <main className="max-w-6xl mx-auto p-4 sm:p-6 space-y-5">
+          <div className="rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-xs text-amber-950">
+            GitHub Pages demo: data stays in this browser and is not shared or backed up. Live Google Places search, account login, and cloud sync require a server and are not available here. Never enter confidential customer information.
+          </div>
           {page === 'find' && (
             <>
               <section className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 space-y-3 shadow-sm">
@@ -300,8 +278,8 @@ export default function TrinityLeadsApp() {
                   ) : (
                     <div className="md:col-span-4 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-navy-800">All 13 States + 3 WP</div>
                   )}
-                  <button onClick={runLiveSearch} disabled={searching} className="md:col-span-3 rounded-xl bg-navy-900 hover:bg-navy-800 text-gold-400 font-bold text-sm py-2.5 flex items-center justify-center gap-2 disabled:opacity-60">
-                    {searching ? <Loader2 className="w-4 h-4 animate-spin" /> : <Search className="w-4 h-4" />} Find Live Leads
+                  <button onClick={runLiveSearch} className="md:col-span-3 rounded-xl bg-navy-900 hover:bg-navy-800 text-gold-400 font-bold text-sm py-2.5 flex items-center justify-center gap-2">
+                    <Search className="w-4 h-4" /> Search Google Maps
                   </button>
                 </div>
                 <input value={keyword} onChange={(e) => setKeyword(e.target.value)} placeholder="Optional keyword (EN or BM): franchise, pakaian seragam, baju korporat..." className="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs" />
@@ -310,11 +288,24 @@ export default function TrinityLeadsApp() {
                     <button key={kw} onClick={() => setKeyword(keyword === kw ? '' : kw)} className={`px-2.5 py-1 rounded-full text-[11px] font-semibold border ${keyword === kw ? 'bg-gold-500 text-navy-950 border-gold-600' : 'bg-slate-50 text-slate-600 border-slate-200'}`}>{kw}</button>
                   ))}
                 </div>
-                {searchMeta.error && <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-xs text-red-700 font-medium">{searchMeta.error}</div>}
-                {searchMeta.query && <div className="text-[11px] text-slate-500">Query: <code className="font-mono bg-slate-100 px-1 rounded">{searchMeta.query}</code> {searchMeta.cached && <span className="text-emerald-700 font-bold ml-2">• Cached</span>}</div>}
+                {searchMeta.query && <div className="text-[11px] text-slate-500">Google Maps query: <code className="font-mono bg-slate-100 px-1 rounded">{searchMeta.query}</code></div>}
               </section>
 
+              <form onSubmit={addManualLead} className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 space-y-3 shadow-sm">
+                <h3 className="font-bold text-sm text-navy-900">Add a lead manually</h3>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <input required value={newLeadName} onChange={(e) => setNewLeadName(e.target.value)} placeholder="Business name" className="rounded-xl border border-slate-300 px-3 py-2.5 text-sm" />
+                  <input value={newLeadPhone} onChange={(e) => setNewLeadPhone(e.target.value)} placeholder="Phone (optional)" className="rounded-xl border border-slate-300 px-3 py-2.5 text-sm" />
+                  <button type="submit" className="rounded-xl bg-navy-900 text-gold-400 font-bold text-sm py-2.5 flex items-center justify-center gap-2"><Plus className="w-4 h-4" /> Save lead locally</button>
+                </div>
+              </form>
+
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                {searchMeta.query && visibleResults.length === 0 && (
+                  <p className="md:col-span-2 rounded-xl border border-slate-200 bg-white p-4 text-xs text-slate-600">
+                    Search results open in Google Maps and are not imported into this demo. Add businesses you choose to contact using the form above.
+                  </p>
+                )}
                 {visibleResults.map((lead, idx) => {
                   const landline = isMalaysianLandline(lead.normalized_phone || '');
                   return (
@@ -411,7 +402,7 @@ export default function TrinityLeadsApp() {
                   ))}
                 </div>
               ))}
-              <button onClick={async () => { await fetch('/api/templates', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ templates }) }); notify('Templates saved to Supabase'); }} className="px-5 py-2.5 rounded-xl bg-navy-900 text-gold-400 text-xs font-bold">Save Templates</button>
+              <button onClick={() => notify('Templates saved in this browser')} className="px-5 py-2.5 rounded-xl bg-navy-900 text-gold-400 text-xs font-bold">Save Templates</button>
             </div>
           )}
 
@@ -457,11 +448,11 @@ export default function TrinityLeadsApp() {
           {page === 'settings' && (
             <div className="bg-white rounded-2xl border p-5 space-y-3">
               <h3 className="font-bold text-sm text-navy-900">Do Not Contact List ({dncList.length})</h3>
-              <p className="text-xs text-slate-500">API keys live safely inside Vercel Environment Variables (never exposed in the browser).</p>
+              <p className="text-xs text-slate-500">Entries are stored only in this browser. Do not treat this list as a shared or server-enforced suppression list.</p>
               {dncList.map((d) => (
                 <div key={d.id} className="flex justify-between text-xs border-b py-2">
                   <span>{d.name} ({d.phone})</span>
-                  <button onClick={async () => { await fetch('/api/dnc', { method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: d.id }) }); loadAllData(); }} className="underline text-navy-800">Restore</button>
+                  <button onClick={() => restoreFromDnc(d.id)} className="underline text-navy-800">Restore</button>
                 </div>
               ))}
             </div>
@@ -495,15 +486,14 @@ export default function TrinityLeadsApp() {
               href={buildWhatsAppLink(waPhone, waMsg)}
               target="_blank"
               rel="noreferrer"
-              onClick={async () => {
-                await fetch('/api/outreach', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ lead_id: waLead.id, lead_name: waLead.name }) });
-                if (waLead.id && waLead.stage === 'New') await updateStage(waLead.id, 'Contacted');
+              onClick={() => {
+                if (waLead.id && waLead.stage === 'New') updateStage(waLead.id, 'Contacted');
                 setWaStats((s) => ({ today: s.today + 1, week: s.week + 1 }));
                 setWaLead(null);
               }}
               className="w-full py-3 rounded-xl wa-btn font-bold text-sm flex items-center justify-center gap-2"
             >
-              <MessageCircle className="w-4 h-4" /> Open WhatsApp &amp; Log Send
+              <MessageCircle className="w-4 h-4" /> Open WhatsApp &amp; Log Locally
             </a>
           </div>
         </div>
