@@ -1,0 +1,7 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+body { background-color: #f4f6fa; color: #0f1d3a; }
+.wa-btn { background-color: #16a34a; color: #ffffff; }
+.wa-btn:hover { background-color: #15803d; }
