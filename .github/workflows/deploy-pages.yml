@@ -27,6 +27,15 @@ jobs:
           cache: npm
       - name: Install dependencies
         run: npm ci
+      - name: Verify Maps key is configured
+        env:
+          NEXT_PUBLIC_GOOGLE_MAPS_API_KEY: ${{ secrets.GOOGLE_MAPS_API_KEY }}
+        run: |
+          if [ -z "$NEXT_PUBLIC_GOOGLE_MAPS_API_KEY" ]; then
+            echo "GOOGLE_MAPS_API_KEY repository secret is missing."
+            exit 1
+          fi
+          echo "Google Maps browser key is configured."
       - name: Build static site
         env:
           NEXT_PUBLIC_GOOGLE_MAPS_API_KEY: ${{ secrets.GOOGLE_MAPS_API_KEY }}
