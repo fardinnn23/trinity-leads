@@ -9,8 +9,10 @@ import {
   BM_KEYWORDS, DAILY_WA_LIMIT, DEFAULT_TEMPLATES, MALAYSIA_STATES, SEGMENTS, STAGES,
 } from '@/lib/constants';
 import { buildWhatsAppLink, isMalaysianLandline, normalizeMalaysianPhone } from '@/lib/phone';
+import { searchGooglePlaces } from '@/lib/google-places';
 
 type PageId = 'find' | 'dashboard' | 'pipeline' | 'templates' | 'lookalikes' | 'tenders' | 'settings';
+const GOOGLE_MAPS_API_KEY = process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY;
 
 const NAV: { id: PageId; label: string; icon: any }[] = [
   { id: 'find', label: 'Find Leads', icon: Search },
@@ -43,6 +45,7 @@ export default function TrinityLeadsApp() {
   const [selectedState, setSelectedState] = useState('Selangor');
   const [segment, setSegment] = useState<string>(SEGMENTS[0]);
   const [keyword, setKeyword] = useState('');
+  const [searching, setSearching] = useState(false);
   const [searchResults, setSearchResults] = useState<any[]>([]);
   const [searchMeta, setSearchMeta] = useState<{ query?: string; cached?: boolean; error?: string }>({});
   const [newLeadName, setNewLeadName] = useState('');
@@ -93,16 +96,41 @@ export default function TrinityLeadsApp() {
     }
   }, [storageReady, leads, dncList, waStats, templates]);
 
-  function runLiveSearch() {
+  async function runLiveSearch() {
     const locationText = scope === 'ALL' ? 'Malaysia' : `${selectedState}, Malaysia`;
     const term = [keyword, segment === 'ALL' ? 'uniform company OR corporate office' : segment]
       .filter(Boolean)
       .join(' ');
     const query = `${term} in ${locationText}`;
+    if (!GOOGLE_MAPS_API_KEY) {
+      setSearchMeta({
+        query,
+        error: 'Live search is not configured. Add GOOGLE_MAPS_API_KEY as a GitHub Actions secret and redeploy.',
+      });
+      setSearchResults([]);
+      return;
+    }
+
+    setSearching(true);
     setSearchMeta({ query });
-    setSearchResults([]);
-    window.open(`https://www.google.com/maps/search/${encodeURIComponent(query)}`, '_blank', 'noopener,noreferrer');
-    notify('Opened Google Maps. Add any leads you find manually below.');
+    try {
+      const results = await searchGooglePlaces(
+        GOOGLE_MAPS_API_KEY,
+        query,
+        segment,
+        scope === 'ALL' ? 'Malaysia' : selectedState,
+      );
+      setSearchResults(results);
+      notify(`Found ${results.length} businesses`);
+    } catch (error) {
+      setSearchResults([]);
+      setSearchMeta({
+        query,
+        error: error instanceof Error ? error.message : 'Google Places search failed.',
+      });
+    } finally {
+      setSearching(false);
+    }
   }
 
   function saveLead(lead: any) {
@@ -221,7 +249,7 @@ export default function TrinityLeadsApp() {
           <div className="w-9 h-9 rounded-xl bg-navy-800 border border-gold-500/60 text-gold-400 font-extrabold flex items-center justify-center">T</div>
           <div>
             <div className="font-extrabold text-sm">Trinity Leads</div>
-            <div className="text-[10px] text-gold-400">Browser Demo</div>
+            <div className="text-[10px] text-gold-400">Lead Finder</div>
           </div>
         </div>
         <nav className="flex-1 py-4 space-y-1">
@@ -257,7 +285,9 @@ export default function TrinityLeadsApp() {
 
         <main className="max-w-6xl mx-auto p-4 sm:p-6 space-y-5">
           <div className="rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-xs text-amber-950">
-            GitHub Pages demo: data stays in this browser and is not shared or backed up. Live Google Places search, account login, and cloud sync require a server and are not available here. Never enter confidential customer information.
+            {GOOGLE_MAPS_API_KEY
+              ? 'Google Places live search is enabled. Leads and CRM settings are saved only in this browser, not shared or backed up. There is no account login or cloud sync.'
+              : 'Add a restricted browser key as the GOOGLE_MAPS_API_KEY GitHub Actions secret and redeploy to enable live Google Places search. Leads and CRM settings are saved only in this browser.'}
           </div>
           {page === 'find' && (
             <>
@@ -278,8 +308,8 @@ export default function TrinityLeadsApp() {
                   ) : (
                     <div className="md:col-span-4 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-navy-800">All 13 States + 3 WP</div>
                   )}
-                  <button onClick={runLiveSearch} className="md:col-span-3 rounded-xl bg-navy-900 hover:bg-navy-800 text-gold-400 font-bold text-sm py-2.5 flex items-center justify-center gap-2">
-                    <Search className="w-4 h-4" /> Search Google Maps
+                  <button onClick={runLiveSearch} disabled={searching} className="md:col-span-3 rounded-xl bg-navy-900 hover:bg-navy-800 text-gold-400 font-bold text-sm py-2.5 flex items-center justify-center gap-2 disabled:opacity-60">
+                    {searching ? <Search className="w-4 h-4 animate-pulse" /> : <Search className="w-4 h-4" />} {searching ? 'Searching...' : 'Find Live Leads'}
                   </button>
                 </div>
                 <input value={keyword} onChange={(e) => setKeyword(e.target.value)} placeholder="Optional keyword (EN or BM): franchise, pakaian seragam, baju korporat..." className="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs" />
@@ -289,6 +319,7 @@ export default function TrinityLeadsApp() {
                   ))}
                 </div>
                 {searchMeta.query && <div className="text-[11px] text-slate-500">Google Maps query: <code className="font-mono bg-slate-100 px-1 rounded">{searchMeta.query}</code></div>}
+                {searchMeta.error && <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-xs text-red-700 font-medium">{searchMeta.error}</div>}
               </section>
 
               <form onSubmit={addManualLead} className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 space-y-3 shadow-sm">
@@ -301,9 +332,9 @@ export default function TrinityLeadsApp() {
               </form>
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                {searchMeta.query && visibleResults.length === 0 && (
+                {searchMeta.query && !searchMeta.error && visibleResults.length === 0 && (
                   <p className="md:col-span-2 rounded-xl border border-slate-200 bg-white p-4 text-xs text-slate-600">
-                    Search results open in Google Maps and are not imported into this demo. Add businesses you choose to contact using the form above.
+                    No businesses found. Check the search phrase, API key restrictions, and that Places API and Maps JavaScript API are enabled.
                   </p>
                 )}
                 {visibleResults.map((lead, idx) => {
@@ -448,7 +479,7 @@ export default function TrinityLeadsApp() {
           {page === 'settings' && (
             <div className="bg-white rounded-2xl border p-5 space-y-3">
               <h3 className="font-bold text-sm text-navy-900">Do Not Contact List ({dncList.length})</h3>
-              <p className="text-xs text-slate-500">Entries are stored only in this browser. Do not treat this list as a shared or server-enforced suppression list.</p>
+              <p className="text-xs text-slate-500">Entries are stored only in this browser. Do not treat this list as a shared or server-enforced suppression list. Data is not encrypted or backed up.</p>
               {dncList.map((d) => (
                 <div key={d.id} className="flex justify-between text-xs border-b py-2">
                   <span>{d.name} ({d.phone})</span>
