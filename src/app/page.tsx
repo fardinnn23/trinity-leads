@@ -9,10 +9,10 @@ import {
   BM_KEYWORDS, DAILY_WA_LIMIT, DEFAULT_TEMPLATES, MALAYSIA_STATES, SEGMENTS, STAGES,
 } from '@/lib/constants';
 import { buildWhatsAppLink, isMalaysianLandline, normalizeMalaysianPhone } from '@/lib/phone';
-import { searchGooglePlaces } from '@/lib/google-places';
+import { searchGeoapifyPlaces } from '@/lib/geoapify';
 
 type PageId = 'find' | 'dashboard' | 'pipeline' | 'templates' | 'lookalikes' | 'tenders' | 'settings';
-const GOOGLE_MAPS_API_KEY = process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY;
+const GEOAPIFY_API_KEY = process.env.NEXT_PUBLIC_GEOAPIFY_API_KEY;
 
 const NAV: { id: PageId; label: string; icon: any }[] = [
   { id: 'find', label: 'Find Leads', icon: Search },
@@ -102,10 +102,10 @@ export default function TrinityLeadsApp() {
       .filter(Boolean)
       .join(' ');
     const query = `${term} in ${locationText}`;
-    if (!GOOGLE_MAPS_API_KEY) {
+    if (!GEOAPIFY_API_KEY) {
       setSearchMeta({
         query,
-        error: 'Live search is not configured. Add GOOGLE_MAPS_API_KEY as a GitHub Actions secret and redeploy.',
+        error: 'Live search is not configured. Add GEOAPIFY_API_KEY as a GitHub Actions secret and redeploy.',
       });
       setSearchResults([]);
       return;
@@ -114,8 +114,8 @@ export default function TrinityLeadsApp() {
     setSearching(true);
     setSearchMeta({ query });
     try {
-      const results = await searchGooglePlaces(
-        GOOGLE_MAPS_API_KEY,
+      const results = await searchGeoapifyPlaces(
+        GEOAPIFY_API_KEY,
         query,
         segment,
         scope === 'ALL' ? 'Malaysia' : selectedState,
@@ -126,7 +126,7 @@ export default function TrinityLeadsApp() {
       setSearchResults([]);
       setSearchMeta({
         query,
-        error: error instanceof Error ? error.message : 'Google Places search failed.',
+        error: error instanceof Error ? error.message : 'Geoapify search failed.',
       });
     } finally {
       setSearching(false);
@@ -285,9 +285,9 @@ export default function TrinityLeadsApp() {
 
         <main className="max-w-6xl mx-auto p-4 sm:p-6 space-y-5">
           <div className="rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-xs text-amber-950">
-            {GOOGLE_MAPS_API_KEY
-              ? 'Google Places live search is enabled. Leads and CRM settings are saved only in this browser, not shared or backed up. There is no account login or cloud sync.'
-              : 'Add a restricted browser key as the GOOGLE_MAPS_API_KEY GitHub Actions secret and redeploy to enable live Google Places search. Leads and CRM settings are saved only in this browser.'}
+            {GEOAPIFY_API_KEY
+              ? 'Geoapify business search is enabled. Leads and CRM settings are saved only in this browser, not shared or backed up. Ratings and review counts are not provided.'
+              : 'Add your Geoapify key as the GEOAPIFY_API_KEY GitHub Actions secret and redeploy to enable business search. Leads and CRM settings are saved only in this browser.'}
           </div>
           {page === 'find' && (
             <>
@@ -309,7 +309,7 @@ export default function TrinityLeadsApp() {
                     <div className="md:col-span-4 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-navy-800">All 13 States + 3 WP</div>
                   )}
                   <button onClick={runLiveSearch} disabled={searching} className="md:col-span-3 rounded-xl bg-navy-900 hover:bg-navy-800 text-gold-400 font-bold text-sm py-2.5 flex items-center justify-center gap-2 disabled:opacity-60">
-                    {searching ? <Search className="w-4 h-4 animate-pulse" /> : <Search className="w-4 h-4" />} {searching ? 'Searching...' : 'Find Live Leads'}
+                    {searching ? <Search className="w-4 h-4 animate-pulse" /> : <Search className="w-4 h-4" />} {searching ? 'Searching...' : 'Find Leads'}
                   </button>
                 </div>
                 <input value={keyword} onChange={(e) => setKeyword(e.target.value)} placeholder="Optional keyword (EN or BM): franchise, pakaian seragam, baju korporat..." className="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs" />
@@ -355,7 +355,7 @@ export default function TrinityLeadsApp() {
                         {lead.phone && (landline ? <span className="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[10px] font-bold">Landline</span> : <span className="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 text-[10px] font-bold">WA Ready</span>)}
                       </div>
                       <div className="flex items-center gap-2 text-xs text-slate-500">
-                        <Star className="w-3.5 h-3.5 text-gold-500 fill-gold-500" /> {lead.rating ?? '—'} ({lead.reviews})
+                        <Star className="w-3.5 h-3.5 text-gold-500 fill-gold-500" /> {lead.rating == null ? 'No rating data' : `${lead.rating} (${lead.reviews})`}
                         {lead.website && <a href={lead.website} target="_blank" rel="noreferrer" className="underline text-navy-700 ml-auto">Website</a>}
                       </div>
                       <div className="flex gap-2 pt-1">

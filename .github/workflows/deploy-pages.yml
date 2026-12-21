@@ -27,18 +27,18 @@ jobs:
           cache: npm
       - name: Install dependencies
         run: npm ci
-      - name: Verify Maps key is configured
+      - name: Verify Geoapify key is configured
         env:
-          NEXT_PUBLIC_GOOGLE_MAPS_API_KEY: ${{ secrets.GOOGLE_MAPS_API_KEY }}
+          NEXT_PUBLIC_GEOAPIFY_API_KEY: ${{ secrets.GEOAPIFY_API_KEY }}
         run: |
-          if [ -z "$NEXT_PUBLIC_GOOGLE_MAPS_API_KEY" ]; then
-            echo "GOOGLE_MAPS_API_KEY repository secret is missing."
+          if [ -z "$NEXT_PUBLIC_GEOAPIFY_API_KEY" ]; then
+            echo "GEOAPIFY_API_KEY repository secret is missing."
             exit 1
           fi
-          echo "Google Maps browser key is configured."
+          echo "Geoapify browser key is configured."
       - name: Build static site
         env:
-          NEXT_PUBLIC_GOOGLE_MAPS_API_KEY: ${{ secrets.GOOGLE_MAPS_API_KEY }}
+          NEXT_PUBLIC_GEOAPIFY_API_KEY: ${{ secrets.GEOAPIFY_API_KEY }}
         run: npm run build
       - name: Prevent Jekyll from filtering Next.js assets
         run: touch out/.nojekyll
