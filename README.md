@@ -20,7 +20,7 @@ server-side or privileged key in this public static site.
 ## Search data
 
 Search uses Geoapify's Places API with business categories backed by
-OpenStreetMap. Results can include names and addresses, and sometimes phone
+OpenStreetMap, biased toward the selected Malaysian state. Results can include names and addresses, and sometimes phone
 numbers and websites; coverage depends on the OpenStreetMap data. The optional
 keyword filters returned business names and addresses locally. Geoapify does
 not provide Google's ratings or review counts, so the app marks those as
