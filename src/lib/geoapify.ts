@@ -47,8 +47,33 @@ const SEGMENT_CATEGORIES: Record<string, string[]> = {
   'Gyms, Sports Clubs & Associations': ['leisure.fitness_centre', 'leisure.sports_centre', 'sport'],
 };
 
+const SEARCH_BOUNDS: Record<string, [number, number, number, number]> = {
+  Malaysia: [99.5, 0.8, 119.5, 7.5],
+  Johor: [102.4, 1.2, 104.6, 2.8],
+  Kedah: [99.6, 5.0, 101.0, 6.7],
+  Kelantan: [101.2, 4.5, 102.8, 6.3],
+  Melaka: [102.0, 2.0, 102.7, 2.5],
+  'Negeri Sembilan': [101.7, 2.3, 102.8, 3.2],
+  Pahang: [101.4, 2.8, 103.6, 4.8],
+  Penang: [100.1, 5.1, 100.6, 5.6],
+  Perak: [100.2, 3.6, 101.8, 5.9],
+  Perlis: [100.1, 6.2, 100.5, 6.8],
+  Sabah: [115.3, 4.0, 119.3, 7.5],
+  Sarawak: [109.5, 0.8, 115.6, 5.1],
+  Selangor: [101.1, 2.7, 102.0, 3.8],
+  Terengganu: [102.4, 4.0, 103.6, 5.8],
+  'Kuala Lumpur': [101.6, 3.0, 101.8, 3.3],
+  Putrajaya: [101.65, 2.9, 101.75, 2.98],
+  Labuan: [115.1, 5.2, 115.4, 5.4],
+};
+
 function firstValue(...values: Array<string | undefined>): string {
   return values.find((value) => value?.trim())?.trim() || '';
+}
+
+function scopeFilter(state: string): string {
+  const bounds = SEARCH_BOUNDS[state] || SEARCH_BOUNDS.Malaysia;
+  return `rect:${bounds.join(',')}`;
 }
 
 export async function searchGeoapifyPlaces(apiKey: string, segment: string, state: string) {
@@ -69,10 +94,6 @@ export async function searchGeoapifyPlaces(apiKey: string, segment: string, stat
     if (response.status === 401 || response.status === 403) {
       throw new Error('Geoapify rejected the key. Check that the key is active and its allowed referrers include this GitHub Pages site.');
     }
-    throw new Error(payload.message || `Geoapify search failed (${response.status}).`);
-  }
-
-  if (!response.ok) {
     throw new Error(payload.message || `Geoapify search failed (${response.status}).`);
   }
 
@@ -144,8 +165,4 @@ export async function searchGeoapifyPlaces(apiKey: string, segment: string, stat
         : null,
     };
   });
-}
-
-function scopeFilter(state: string): string {
-  return state === 'Malaysia' ? 'countrycode:my' : `place:${state}`;
 }
