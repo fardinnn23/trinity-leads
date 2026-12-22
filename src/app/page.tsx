@@ -98,10 +98,7 @@ export default function TrinityLeadsApp() {
 
   async function runLiveSearch() {
     const locationText = scope === 'ALL' ? 'Malaysia' : `${selectedState}, Malaysia`;
-    const term = [keyword, segment === 'ALL' ? 'uniform company OR corporate office' : segment]
-      .filter(Boolean)
-      .join(' ');
-    const query = `${term} in ${locationText}`;
+    const query = `${segment === 'ALL' ? 'All business categories' : segment} in ${locationText}`;
     if (!GEOAPIFY_API_KEY) {
       setSearchMeta({
         query,
@@ -116,7 +113,6 @@ export default function TrinityLeadsApp() {
     try {
       const results = await searchGeoapifyPlaces(
         GEOAPIFY_API_KEY,
-        query,
         segment,
         scope === 'ALL' ? 'Malaysia' : selectedState,
       );
@@ -236,7 +232,11 @@ export default function TrinityLeadsApp() {
   }
 
   const dncPhones = new Set(dncList.map((d) => d.normalized_phone).filter(Boolean));
-  const visibleResults = searchResults.filter((r) => !dncPhones.has(r.normalized_phone));
+  const normalizedKeyword = keyword.trim().toLocaleLowerCase();
+  const visibleResults = searchResults.filter((result) =>
+    !dncPhones.has(result.normalized_phone) &&
+    (!normalizedKeyword || `${result.name} ${result.address}`.toLocaleLowerCase().includes(normalizedKeyword))
+  );
   const wonValue = leads.filter((l) => l.stage === 'Won').reduce((s, l) => s + (Number(l.order_value) || 0), 0);
   const waPhone = waLead ? normalizeMalaysianPhone(waLead.whatsapp_url || waLead.phone) : '';
   const waLandline = isMalaysianLandline(waPhone);
@@ -312,13 +312,13 @@ export default function TrinityLeadsApp() {
                     {searching ? <Search className="w-4 h-4 animate-pulse" /> : <Search className="w-4 h-4" />} {searching ? 'Searching...' : 'Find Leads'}
                   </button>
                 </div>
-                <input value={keyword} onChange={(e) => setKeyword(e.target.value)} placeholder="Optional keyword (EN or BM): franchise, pakaian seragam, baju korporat..." className="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs" />
+                <input value={keyword} onChange={(e) => setKeyword(e.target.value)} placeholder="Optional name/address filter for returned businesses" className="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs" />
                 <div className="flex flex-wrap gap-1.5">
                   {BM_KEYWORDS.map((kw) => (
                     <button key={kw} onClick={() => setKeyword(keyword === kw ? '' : kw)} className={`px-2.5 py-1 rounded-full text-[11px] font-semibold border ${keyword === kw ? 'bg-gold-500 text-navy-950 border-gold-600' : 'bg-slate-50 text-slate-600 border-slate-200'}`}>{kw}</button>
                   ))}
                 </div>
-                {searchMeta.query && <div className="text-[11px] text-slate-500">Google Maps query: <code className="font-mono bg-slate-100 px-1 rounded">{searchMeta.query}</code></div>}
+                {searchMeta.query && <div className="text-[11px] text-slate-500">Geoapify category search: <code className="font-mono bg-slate-100 px-1 rounded">{searchMeta.query}</code></div>}
                 {searchMeta.error && <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-xs text-red-700 font-medium">{searchMeta.error}</div>}
               </section>
 
@@ -334,7 +334,9 @@ export default function TrinityLeadsApp() {
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 {searchMeta.query && !searchMeta.error && visibleResults.length === 0 && (
                   <p className="md:col-span-2 rounded-xl border border-slate-200 bg-white p-4 text-xs text-slate-600">
-                    No businesses found. Check the search phrase, API key restrictions, and that Places API and Maps JavaScript API are enabled.
+                    {normalizedKeyword && searchResults.length
+                      ? 'No returned business names or addresses match this filter. Clear the keyword to see all category matches.'
+                      : 'No places matched that category in the selected area. Geoapify relies on OpenStreetMap category data, so coverage may vary. Try another segment, choose Entire Malaysia, or add the business manually.'}
                   </p>
                 )}
                 {visibleResults.map((lead, idx) => {

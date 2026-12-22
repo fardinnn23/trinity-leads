@@ -19,10 +19,12 @@ server-side or privileged key in this public static site.
 
 ## Search data
 
-Search uses Geoapify's geocoding results backed by OpenStreetMap. Results can
-include business names and addresses, and sometimes phone numbers and websites;
-coverage depends on the OpenStreetMap data. Geoapify does not provide Google's
-ratings or review counts, so the app marks those as unavailable.
+Search uses Geoapify's Places API with business categories backed by
+OpenStreetMap. Results can include names and addresses, and sometimes phone
+numbers and websites; coverage depends on the OpenStreetMap data. The optional
+keyword filters returned business names and addresses locally. Geoapify does
+not provide Google's ratings or review counts, so the app marks those as
+unavailable.
 
 Leads, templates, the do-not-contact list, and outreach counts are saved in
 the current browser's local storage. They are not encrypted, synced, or
