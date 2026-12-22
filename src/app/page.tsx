@@ -122,7 +122,7 @@ export default function TrinityLeadsApp() {
       setSearchResults([]);
       setSearchMeta({
         query,
-        error: error instanceof Error ? error.message : 'Geoapify search failed.',
+        error: error instanceof Error ? error.message : 'Geoapify search failed. Check the API key, supported categories, and network access.',
       });
     } finally {
       setSearching(false);

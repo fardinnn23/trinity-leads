@@ -3,21 +3,21 @@ import { SEGMENT_UNIFORM_MAP } from '@/lib/constants';
 import { isMalaysianLandline, normalizeMalaysianPhone } from '@/lib/phone';
 
 interface GeoapifyResult {
-  categories?: string[];
-  city?: string;
-  country_code?: string;
+  categories?: unknown;
+  city?: unknown;
+  country_code?: unknown;
   datasource?: {
-    raw?: Record<string, string | undefined>;
+    raw?: Record<string, unknown>;
   };
-  formatted?: string;
-  lat?: number;
-  lon?: number;
-  name?: string;
-  phone?: string;
-  place_id?: string;
-  rating?: number;
-  state?: string;
-  website?: string;
+  formatted?: unknown;
+  lat?: unknown;
+  lon?: unknown;
+  name?: unknown;
+  phone?: unknown;
+  place_id?: unknown;
+  rating?: unknown;
+  state?: unknown;
+  website?: unknown;
 }
 
 interface GeoapifyResponse {
@@ -30,21 +30,18 @@ interface GeoapifyResponse {
 }
 
 const SEGMENT_CATEGORIES: Record<string, string[]> = {
-  'Restaurants, Cafes & F&B Franchises': ['catering.restaurant', 'catering.cafe', 'catering.fast_food'],
-  'Hotels & Resorts': ['accommodation.hotel', 'accommodation.motel', 'accommodation.guest_house'],
-  'Car Dealerships & Workshops': ['commercial.car', 'commercial.vehicle', 'service.vehicle', 'service.car_repair'],
-  'Construction, Engineering, O&G & Factories': ['building.construction', 'production.factory', 'office.company'],
-  'Logistics & Transport': ['commercial', 'office.company'],
-  'Retail, Supermarkets, Pharmacies, Clinics & Salons': [
-    'commercial.supermarket', 'commercial.shopping_mall', 'commercial.clothing',
-    'healthcare.pharmacy', 'healthcare.clinic', 'service.beauty',
-  ],
-  'Security, Cleaning & Facility Management': ['service', 'office.company'],
-  'Event & Marathon Organisers': ['leisure.sports_centre', 'sport', 'tourism.attraction'],
-  'Private Schools, Colleges & Tuition Centres': ['education.school', 'education.college', 'education.university'],
-  'Corporate Offices': ['office.company', 'office', 'building.commercial'],
-  'Startups & Local Brands (Merch)': ['office.company', 'commercial.clothing', 'craft'],
-  'Gyms, Sports Clubs & Associations': ['leisure.fitness_centre', 'leisure.sports_centre', 'sport'],
+  'Restaurants, Cafes & F&B Franchises': ['catering'],
+  'Hotels & Resorts': ['accommodation.hotel'],
+  'Car Dealerships & Workshops': ['commercial'],
+  'Construction, Engineering, O&G & Factories': ['commercial'],
+  'Logistics & Transport': ['commercial'],
+  'Retail, Supermarkets, Pharmacies, Clinics & Salons': ['commercial'],
+  'Security, Cleaning & Facility Management': ['commercial'],
+  'Event & Marathon Organisers': ['entertainment', 'leisure'],
+  'Private Schools, Colleges & Tuition Centres': ['commercial'],
+  'Corporate Offices': ['commercial'],
+  'Startups & Local Brands (Merch)': ['commercial'],
+  'Gyms, Sports Clubs & Associations': ['leisure'],
 };
 
 const SEARCH_CENTERS: Record<string, [number, number]> = {
@@ -67,13 +64,29 @@ const SEARCH_CENTERS: Record<string, [number, number]> = {
   Labuan: [115.24, 5.28],
 };
 
-function firstValue(...values: Array<string | undefined>): string {
-  return values.find((value) => value?.trim())?.trim() || '';
+function firstValue(...values: unknown[]): string {
+  return values.find((value): value is string => typeof value === 'string' && value.trim().length > 0)?.trim() || '';
 }
 
 function scopeBias(state: string): string {
   const [longitude, latitude] = SEARCH_CENTERS[state] || SEARCH_CENTERS.Malaysia;
   return `proximity:${longitude},${latitude}`;
+}
+
+function matchedSegment(categories: unknown): string {
+  if (!Array.isArray(categories)) return 'Corporate Offices';
+  const values = categories.filter((category): category is string => typeof category === 'string');
+  if (values.some((category) => category === 'catering' || category.startsWith('catering.'))) {
+    return 'Restaurants, Cafes & F&B Franchises';
+  }
+  if (values.some((category) => category === 'accommodation.hotel' || category.startsWith('accommodation.hotel.'))) {
+    return 'Hotels & Resorts';
+  }
+  if (values.some((category) => category === 'entertainment' || category.startsWith('entertainment.') ||
+    category === 'leisure' || category.startsWith('leisure.'))) {
+    return 'Event & Marathon Organisers';
+  }
+  return 'Corporate Offices';
 }
 
 export async function searchGeoapifyPlaces(apiKey: string, segment: string, state: string) {
@@ -112,7 +125,7 @@ export async function searchGeoapifyPlaces(apiKey: string, segment: string, stat
   for (const result of results) {
     const name = firstValue(result.name, result.datasource?.raw?.name);
     if (!name) continue;
-    const key = result.place_id || `${name.toLowerCase()}-${result.lat}-${result.lon}`;
+    const key = firstValue(result.place_id) || `${name.toLowerCase()}-${result.lat}-${result.lon}`;
     if (!uniqueResults.has(key)) uniqueResults.set(key, result);
   }
   if (uniqueResults.size === 0) {
@@ -121,11 +134,7 @@ export async function searchGeoapifyPlaces(apiKey: string, segment: string, stat
 
   return [...uniqueResults.entries()].map(([placeId, result]) => {
     const raw = result.datasource?.raw || {};
-    const resolvedSegment = segment === 'ALL'
-      ? Object.entries(SEGMENT_CATEGORIES).find(([, categories]) =>
-          categories.some((category) => result.categories?.includes(category))
-        )?.[0] || 'Corporate Offices'
-      : segment;
+    const resolvedSegment = segment === 'ALL' ? matchedSegment(result.categories) : segment;
     const phone = firstValue(result.phone, raw.phone, raw['contact:phone'], raw['contact:mobile']);
     const websiteValue = firstValue(result.website, raw.website, raw['contact:website']);
     const website = websiteValue && /^https?:\/\//i.test(websiteValue)
@@ -148,7 +157,7 @@ export async function searchGeoapifyPlaces(apiKey: string, segment: string, stat
       place_id: placeId,
       name: firstValue(result.name, raw.name) || 'Unnamed Business',
       segment: resolvedSegment,
-      state: result.state || result.city || state,
+      state: firstValue(result.state, result.city, state),
       address: firstValue(result.formatted, raw.formatted),
       phone,
       normalized_phone: normalizedPhone,
